@@ -8,6 +8,7 @@ import responses
 from gaston import (
     AuthenticationError,
     BadRequestError,
+    ConflictError,
     GastonAPIError,
     GastonClient,
     GastonError,
@@ -366,6 +367,36 @@ def test_delete_directory_returns_bool(client):
     with responses.RequestsMock() as rsps:
         rsps.add(responses.DELETE, f"{BASE}/directory", json={"result": True})
         assert client.delete_directory(5) is True
+
+
+@responses.activate
+def test_delete_media(client):
+    responses.add(
+        responses.DELETE, f"{BASE}/media", json={"id": "me1", "result": True, "deleted": True}
+    )
+    assert client.delete_media("me1") is True
+    assert "media_id=me1" in responses.calls[0].request.url
+
+
+@responses.activate
+def test_delete_media_processing_raises_conflict(client):
+    responses.add(
+        responses.DELETE,
+        f"{BASE}/media",
+        json={"error": "Media 'me1' is being processed and cannot be deleted yet.", "state": "transcribing"},
+        status=409,
+    )
+    with pytest.raises(ConflictError) as exc:
+        client.delete_media("me1")
+    assert exc.value.status_code == 409
+    assert exc.value.payload["state"] == "transcribing"
+
+
+@responses.activate
+def test_delete_media_not_found(client):
+    responses.add(responses.DELETE, f"{BASE}/media", json={"error": "Media 'x' not found."}, status=404)
+    with pytest.raises(NotFoundError):
+        client.delete_media("x")
 
 
 @responses.activate

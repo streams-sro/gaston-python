@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-11-28
+
+### Added
+- `delete_media()` to delete a media item from the library. Returns `True` on
+  success; media that is still being processed raises the new `ConflictError`
+  (HTTP 409), media not in the library raises `NotFoundError`.
+
 ## [0.8.0] - 2026-11-15
 
 ### Added

@@ -48,3 +48,8 @@ class RateLimitError(GastonAPIError):
 
 class BadRequestError(GastonAPIError):
     """Raised for invalid requests (HTTP 400)."""
+
+
+class ConflictError(GastonAPIError):
+    """Raised when the resource is in a state that forbids the request, e.g. deleting
+    media that is still being processed (HTTP 409)."""

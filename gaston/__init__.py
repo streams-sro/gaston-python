@@ -17,6 +17,7 @@ from .constants import (
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
+    ConflictError,
     GastonAPIError,
     GastonError,
     NotFoundError,
@@ -39,7 +40,7 @@ from .models import (
     User,
 )
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 __all__ = [
     "GastonClient",
@@ -48,6 +49,7 @@ __all__ = [
     "GastonAPIError",
     "AuthenticationError",
     "BadRequestError",
+    "ConflictError",
     "NotFoundError",
     "RateLimitError",
     # models

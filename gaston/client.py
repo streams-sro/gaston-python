@@ -21,6 +21,7 @@ from .constants import (
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
+    ConflictError,
     GastonAPIError,
     GastonError,
     NotFoundError,
@@ -67,6 +68,7 @@ _STATUS_EXCEPTIONS = {
     400: BadRequestError,
     403: AuthenticationError,
     404: NotFoundError,
+    409: ConflictError,
     429: RateLimitError,
 }
 
@@ -249,6 +251,20 @@ class GastonClient:
         return Media.from_dict(
             self._request("PATCH", "/media", params={"media_id": media_id, "dir_id": dir_id})
         )
+
+    def delete_media(self, media_id: str) -> bool:
+        """Delete a media item from the library. Returns ``True`` on success.
+
+        Args:
+            media_id: The public media id (``uid``).
+
+        Raises:
+            NotFoundError: If the media is not in your library.
+            ConflictError: If the media is still being processed (e.g. still
+                downloading or transcribing); retry once it has finished.
+        """
+        data = self._request("DELETE", "/media", params={"media_id": media_id})
+        return bool(data.get("result")) if isinstance(data, dict) else bool(data)
 
     def transcribe(
         self,

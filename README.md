@@ -213,6 +213,21 @@ tree = client.directory_tree()
 client.delete_directory(folder.id)
 ```
 
+## Deleting media
+
+```python
+from gaston import ConflictError
+
+try:
+    client.delete_media("me...")  # returns True
+except ConflictError:
+    print("Still being processed, try again once it has finished")
+```
+
+Media that is still being processed (downloading, transcribing, ...) cannot be
+deleted and raises `ConflictError`; media that is not in your library raises
+`NotFoundError`.
+
 ## Search
 
 `client.search(query, from_=0, max_=50, dir_ids=None, lang=None)` runs a
@@ -292,6 +307,7 @@ except NotFoundError as e:
 | `AuthenticationError` | HTTP 403, invalid token / disabled user  |
 | `BadRequestError`     | HTTP 400, invalid parameters             |
 | `NotFoundError`       | HTTP 404, resource not found             |
+| `ConflictError`       | HTTP 409, resource is still processing   |
 | `RateLimitError`      | HTTP 429, usage limit exceeded           |
 | `GastonAPIError`      | any other API error                      |
 
