@@ -3,6 +3,31 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-14
+
+### Added
+- `list_sources()` to list the sources (YouTube channels, websites, uploads) of
+  the library and the monitored ones, and `add_source()` to add a new source by
+  the URL of one of its media. Adding a source that is already in the library
+  raises `ConflictError`.
+- `toggle_source_monitoring()` to turn automatic adding of a source's new media
+  on or off. Returns whether the source is monitored now.
+- `start_source_download()` and `get_source_download()` to download everything a
+  source has ever published (paid PRO plan only) and follow the progress.
+- `Source`, `SourceList`, `SourceResult` and `SourceDownload` models, plus
+  `SOURCE_TYPE_*` and `SOURCE_DOWNLOAD_STATE_*` in `gaston.constants`.
+- `Media.truncated` and `Media.truncated_reason`, set by `get_media()` when the
+  free plan limits the transcript to its first 30 minutes.
+
+### Changed
+- Documented that the paid plan requirement for exporting audio and media longer
+  than 30 minutes applies only to files added in the Gaston web app, not to files
+  added through the API.
+
+### Fixed
+- Irish (`ga`) was missing from `SUPPORTED_LANGUAGES`, so the client rejected it
+  as a source language although the API accepts it.
+
 ## [0.9.0] - 2026-11-28
 
 ### Added

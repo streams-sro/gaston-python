@@ -34,13 +34,17 @@ from .models import (
     MediaList,
     SearchResults,
     Sentence,
+    Source,
+    SourceDownload,
+    SourceList,
+    SourceResult,
     TranscribeResult,
     TranslateResult,
     Usage,
     User,
 )
 
-__version__ = "0.9.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "GastonClient",
@@ -60,6 +64,10 @@ __all__ = [
     "MediaExport",
     "Sentence",
     "Directory",
+    "Source",
+    "SourceList",
+    "SourceResult",
+    "SourceDownload",
     "Digest",
     "DigestText",
     "DigestCitation",

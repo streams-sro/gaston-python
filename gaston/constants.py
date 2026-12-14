@@ -9,7 +9,7 @@ from __future__ import annotations
 #: Languages accepted by the transcription endpoints (Whisper language codes).
 SUPPORTED_LANGUAGES: tuple[str, ...] = (
     "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "de",
-    "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw", "he", "hi", "hr", "ht",
+    "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "ga", "gl", "gu", "ha", "haw", "he", "hi", "hr", "ht",
     "hu", "hy", "id", "is", "it", "ja", "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt",
     "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl",
     "ps", "pt", "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw", "ta",
@@ -34,8 +34,8 @@ TRANSLATION_LANGUAGES: tuple[str, ...] = tuple(TRANSLATION_OPTIONS.keys())
 
 #: Formats accepted by :meth:`GastonClient.export_media`. ``text_timestamps``
 #: is plain text with a timestamp before each sentence; ``audio`` returns the
-#: media file itself (or a finished dubbed track for ``lang``) and requires a
-#: paid plan.
+#: media file itself (or a finished dubbed track for ``lang``). On the free plan,
+#: ``audio`` is not available for files added in the Gaston web app.
 EXPORT_FORMATS: tuple[str, ...] = ("text", "text_timestamps", "csv", "srt", "audio")
 
 #: Possible values of ``Digest.digest_state``.
@@ -48,6 +48,17 @@ DIGEST_STATE_ERROR = "error"
 DIGEST_DETAIL_BRIEF = "brief"
 DIGEST_DETAIL_DETAILED = "detailed"
 DIGEST_DETAILS: tuple[str, ...] = (DIGEST_DETAIL_BRIEF, DIGEST_DETAIL_DETAILED)
+
+#: Possible values of ``Source.type``.
+SOURCE_TYPE_USER = "user"
+SOURCE_TYPE_YOUTUBE = "youtube"
+SOURCE_TYPE_WEB = "web"
+
+#: Possible values of ``SourceDownload.state``.
+SOURCE_DOWNLOAD_STATE_PENDING = "pending"
+SOURCE_DOWNLOAD_STATE_DOWNLOADING = "downloading"
+SOURCE_DOWNLOAD_STATE_FINISHED = "finished"
+SOURCE_DOWNLOAD_STATE_ERROR = "error"
 
 #: Possible values of ``Media.state``.
 MEDIA_STATE_PENDING = "pending"

@@ -61,6 +61,8 @@ for item in page:
 media = client.get_media(result.id, lang="en")
 for sentence in media.sentences:
     print(sentence.id, sentence.text, sentence.speaker)
+if media.truncated:  # free plan, see "Truncated transcripts" below
+    print(media.truncated_reason)
 
 # Export a transcript (text, text_timestamps, csv, srt or audio)
 client.export_media_to_file(result.id, "subtitles.srt", format="srt", lang="de")
@@ -116,6 +118,13 @@ client = GastonClient(
 client.transcribe("huge-recording.mp4", timeout=(10, None))
 ```
 
+## Truncated transcripts
+
+On the free plan, `get_media()` returns only the first 30 minutes of the
+transcript for longer files that were added in the Gaston web app. In that case
+`media.truncated` is true and `media.truncated_reason` says why. Files added
+through the API do not have this limit.
+
 ## Exporting
 
 `export_media()` returns the file in memory as a `MediaExport` (`content`,
@@ -140,10 +149,54 @@ client.export_media_to_file(
 path = client.export_media_to_file("me...", ".", format="audio", lang="de")
 ```
 
-`lang` defaults to the media's original language. Exporting audio, or any
-media longer than 30 minutes, requires a paid plan; otherwise an
-`AuthenticationError` (HTTP 403) is raised. Audio exports use the client's
+`lang` defaults to the media's original language. Audio exports use the client's
 `upload_timeout` by default.
+
+For files added in the Gaston web app, exporting audio, or any media longer than
+30 minutes, requires a paid plan; otherwise an `AuthenticationError` (HTTP 403)
+is raised. Files added through the API do not have this limit.
+
+## Sources
+
+A source is where media comes from: a YouTube channel, a website or your own
+uploads (`source.type` is `youtube`, `web` or `user`).
+
+```python
+# Sources of your library, plus the ones you monitor (paginated)
+page = client.list_sources(page=1)
+print("total:", page.total, "pages:", page.pages)
+for source in page:
+    print(source.id, source.title, source.type, source.media_count, source.monitoring)
+
+# Add a source by the URL of any of its videos or audio files. That file is added
+# to your library and transcribed, which costs one file from your limit.
+added = client.add_source("https://youtu.be/dQw4w9WgXcQ", lang="en")
+print(added.source.id, added.media.id, added.media.state)
+
+# Add new media of the source to the library automatically
+client.toggle_source_monitoring(added.source.id, enabled=True)   # returns True
+client.toggle_source_monitoring(added.source.id, enabled=False)  # returns False
+
+# Download everything the source has ever published (runs in the background)
+client.start_source_download(added.source.id, dir_id=42)
+download = client.get_source_download(added.source.id)
+print(download.state, download.added_media, download.failed_urls)
+```
+
+- `add_source()` raises `ConflictError` if your library already has media of the
+  source (the existing source is in `.payload["source"]`), and `BadRequestError`
+  for the URL of a channel itself.
+- `toggle_source_monitoring()` returns whether the source is monitored now.
+  Without `enabled`, the current status is flipped.
+- Only sources with `source.can_monitor` (YouTube channels) can be monitored or
+  downloaded; others raise `BadRequestError`.
+- The free plan can monitor one source at a time, and full downloads require a
+  paid PRO plan (not a trial); otherwise `AuthenticationError` (HTTP 403) is
+  raised. Using up the monthly quota of full downloads raises `RateLimitError`.
+- A source can be downloaded only once; starting it again returns the existing
+  download. `SourceDownload.state` is one of `pending`, `downloading`,
+  `finished` or `error`, with the properties `is_finished` (also true after a
+  failure) and `is_failed`.
 
 ## Digest
 
@@ -304,10 +357,10 @@ except NotFoundError as e:
 
 | Exception             | Trigger                                  |
 |-----------------------|------------------------------------------|
-| `AuthenticationError` | HTTP 403, invalid token / disabled user  |
+| `AuthenticationError` | HTTP 403, invalid token / disabled user / plan restriction |
 | `BadRequestError`     | HTTP 400, invalid parameters             |
 | `NotFoundError`       | HTTP 404, resource not found             |
-| `ConflictError`       | HTTP 409, resource is still processing   |
+| `ConflictError`       | HTTP 409, resource is still processing / source already added |
 | `RateLimitError`      | HTTP 429, usage limit exceeded           |
 | `GastonAPIError`      | any other API error                      |
 

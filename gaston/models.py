@@ -11,7 +11,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .constants import DIGEST_STATE_ERROR, DIGEST_STATE_READY
+from .constants import (
+    DIGEST_STATE_ERROR,
+    DIGEST_STATE_READY,
+    SOURCE_DOWNLOAD_STATE_ERROR,
+    SOURCE_DOWNLOAD_STATE_FINISHED,
+)
 
 
 @dataclass
@@ -87,6 +92,11 @@ class Media:
     diarized_sentences: dict[str, Any]
     translation_alignment: dict[str, Any]
     directory_id: int | None = None
+    #: Whether ``sentences`` cover only the beginning of the media because of a
+    #: free plan limit. Only reported by :meth:`GastonClient.get_media`.
+    truncated: bool = False
+    #: Why the transcript is truncated, when it is.
+    truncated_reason: str | None = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -111,6 +121,8 @@ class Media:
             diarized_sentences=data.get("diarized_sentences") or {},
             translation_alignment=data.get("translation_alignment") or {},
             directory_id=data.get("directory_id", data.get("dir_id")),
+            truncated=bool(data.get("truncated")),
+            truncated_reason=data.get("truncated_reason"),
             raw=data,
         )
 
@@ -228,6 +240,129 @@ class MediaExport:
             target = target / self.filename
         target.write_bytes(self.content)
         return target
+
+
+@dataclass
+class Source:
+    """A source of media: a YouTube channel, a website or your own uploads."""
+
+    id: str
+    title: str | None
+    #: ``user`` (uploads), ``youtube`` or ``web``.
+    type: str | None
+    thumbnail: str | None
+    #: Default language of the source, if known.
+    language: str | None
+    #: Whether the source can be monitored and fully downloaded (YouTube
+    #: channels only).
+    can_monitor: bool
+    #: Whether new media of the source is added to your library automatically.
+    monitoring: bool
+    #: Number of media items of this source in your library.
+    media_count: int
+    #: Publication date of the newest media item of this source in your library.
+    last_published_at: Any | None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Source":
+        return cls(
+            id=data.get("id"),
+            title=data.get("title"),
+            type=data.get("type"),
+            thumbnail=data.get("thumbnail"),
+            language=data.get("language"),
+            can_monitor=bool(data.get("can_monitor")),
+            monitoring=bool(data.get("monitoring")),
+            media_count=data.get("media_count") or 0,
+            last_published_at=data.get("last_published_at"),
+            raw=data,
+        )
+
+
+@dataclass
+class SourceList:
+    """A page of sources (``GET /source/list``)."""
+
+    sources: list[Source]
+    total: int
+    pages: int
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SourceList":
+        return cls(
+            sources=[Source.from_dict(s) for s in data.get("sources") or []],
+            total=data.get("total", 0),
+            pages=data.get("pages", 0),
+            raw=data,
+        )
+
+    def __iter__(self):
+        return iter(self.sources)
+
+    def __len__(self) -> int:
+        return len(self.sources)
+
+
+@dataclass
+class SourceResult:
+    """Result of adding a source (``POST /source``)."""
+
+    source: Source
+    #: The media item the source was added by, queued for transcription.
+    media: TranscribeResult
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SourceResult":
+        return cls(
+            source=Source.from_dict(data.get("source") or {}),
+            media=TranscribeResult.from_dict(data.get("media") or {}),
+            raw=data,
+        )
+
+
+@dataclass
+class SourceDownload:
+    """A full download of a source (``POST /source/download``,
+    ``GET /source/download``)."""
+
+    source_id: str
+    #: See the ``SOURCE_DOWNLOAD_STATE_*`` constants.
+    state: str | None
+    #: Media added to your library so far, as reported by the server.
+    added_media: Any | None
+    #: URLs that could not be downloaded, as reported by the server.
+    failed_urls: Any | None
+    created_at: Any | None
+    started_at: Any | None
+    finished_at: Any | None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SourceDownload":
+        return cls(
+            source_id=data.get("source_id"),
+            state=data.get("state"),
+            added_media=data.get("added_media"),
+            failed_urls=data.get("failed_urls"),
+            created_at=data.get("created_at"),
+            started_at=data.get("started_at"),
+            finished_at=data.get("finished_at"),
+            raw=data,
+        )
+
+    @property
+    def is_failed(self) -> bool:
+        """Whether the download as a whole failed."""
+        return self.state == SOURCE_DOWNLOAD_STATE_ERROR
+
+    @property
+    def is_finished(self) -> bool:
+        """Whether the download reached a final state (including a failure) and
+        polling can stop."""
+        return self.state == SOURCE_DOWNLOAD_STATE_FINISHED or self.is_failed
 
 
 @dataclass

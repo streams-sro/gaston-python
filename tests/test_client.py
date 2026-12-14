@@ -92,6 +92,32 @@ def test_get_media_parses_sentences(client):
 
 
 @responses.activate
+def test_get_media_truncated(client):
+    responses.add(
+        responses.GET, f"{BASE}/media",
+        json={"id": "m1", "sentences": [], "truncated": True, "truncated_reason": "Free plan."},
+    )
+    responses.add(
+        responses.GET, f"{BASE}/media", json={"id": "m1", "sentences": [], "truncated": False}
+    )
+    media = client.get_media("m1")
+    assert media.truncated is True
+    assert media.truncated_reason == "Free plan."
+    media = client.get_media("m1")
+    assert media.truncated is False
+    assert media.truncated_reason is None
+
+
+@responses.activate
+def test_irish_is_accepted_as_source_language(client):
+    responses.add(responses.POST, f"{BASE}/source", json={"source": SOURCE, "media": {"id": "me1"}})
+    responses.add(responses.POST, f"{BASE}/media/transcribe-url", json={"id": "me1"})
+    client.add_source("https://youtu.be/x", lang="ga")
+    client.transcribe_url("https://youtu.be/x", lang="ga")
+    assert [c.request.params["lang"] for c in responses.calls] == ["ga", "ga"]
+
+
+@responses.activate
 def test_move_media_returns_media(client):
     responses.add(
         responses.PATCH,
@@ -399,6 +425,131 @@ def test_delete_media_not_found(client):
         client.delete_media("x")
 
 
+SOURCE = {
+    "id": "so1", "title": "Bees", "type": "youtube", "thumbnail": "https://cdn/x.jpg",
+    "language": None, "can_monitor": True, "monitoring": False, "media_count": 3,
+    "last_published_at": "2026-12-01T10:00:00",
+}
+DOWNLOAD = {
+    "source_id": "so1", "state": "pending", "added_media": None, "failed_urls": None,
+    "created_at": "2026-12-14T10:00:00", "started_at": None, "finished_at": None,
+}
+
+
+@responses.activate
+def test_list_sources(client):
+    responses.add(
+        responses.GET, f"{BASE}/source/list", json={"sources": [SOURCE], "total": 51, "pages": 2}
+    )
+    page = client.list_sources(page=2)
+    assert (len(page), page.total, page.pages) == (1, 51, 2)
+    (source,) = page
+    assert (source.id, source.title, source.type) == ("so1", "Bees", "youtube")
+    assert source.can_monitor is True and source.monitoring is False
+    assert source.media_count == 3
+    assert source.last_published_at == "2026-12-01T10:00:00"
+    assert source.raw == SOURCE
+    assert responses.calls[0].request.params == {"page": "2"}
+
+
+@responses.activate
+def test_add_source(client):
+    responses.add(
+        responses.POST,
+        f"{BASE}/source",
+        json={"source": SOURCE, "media": {"id": "me1", "state": "pending"}},
+    )
+    added = client.add_source("https://youtu.be/x", lang="en", dir_id=5)
+    assert added.source.id == "so1"
+    assert (added.media.id, added.media.state) == ("me1", "pending")
+    assert responses.calls[0].request.params == {
+        "url": "https://youtu.be/x", "lang": "en", "dir_id": "5",
+    }
+
+
+@responses.activate
+def test_add_source_rejects_bad_lang(client):
+    with pytest.raises(BadRequestError):
+        client.add_source("https://youtu.be/x", lang="xx")
+    assert len(responses.calls) == 0
+
+
+@responses.activate
+def test_add_source_already_added(client):
+    responses.add(
+        responses.POST,
+        f"{BASE}/source",
+        json={"error": "You already have this source.", "source": SOURCE},
+        status=409,
+    )
+    with pytest.raises(ConflictError) as exc:
+        client.add_source("https://youtu.be/x")
+    assert exc.value.payload["source"]["id"] == "so1"
+
+
+@responses.activate
+@pytest.mark.parametrize("enabled, sent", [(True, {"enabled": "True"}), (False, {"enabled": "False"}), (None, {})])
+def test_toggle_source_monitoring(client, enabled, sent):
+    result = enabled is not False
+    responses.add(
+        responses.PATCH, f"{BASE}/source/monitoring", json={"id": "so1", "monitoring": result}
+    )
+    assert client.toggle_source_monitoring("so1", enabled=enabled) is result
+    # enabled=False must be sent, since leaving it out flips the status
+    assert responses.calls[0].request.params == {"source_id": "so1", **sent}
+
+
+@responses.activate
+def test_toggle_source_monitoring_free_plan_limit(client):
+    responses.add(
+        responses.PATCH, f"{BASE}/source/monitoring",
+        json={"error": "You are on the free plan."}, status=403,
+    )
+    with pytest.raises(AuthenticationError):
+        client.toggle_source_monitoring("so1", enabled=True)
+
+
+@responses.activate
+def test_start_source_download(client):
+    responses.add(responses.POST, f"{BASE}/source/download", json=DOWNLOAD)
+    download = client.start_source_download("so1", dir_id=5)
+    assert (download.source_id, download.state) == ("so1", "pending")
+    assert download.created_at == "2026-12-14T10:00:00"
+    assert not download.is_finished and not download.is_failed
+    assert responses.calls[0].request.params == {"source_id": "so1", "dir_id": "5"}
+
+
+@responses.activate
+def test_start_source_download_quota(client):
+    responses.add(
+        responses.POST, f"{BASE}/source/download", json={"error": "Quota used up."}, status=429
+    )
+    with pytest.raises(RateLimitError):
+        client.start_source_download("so1")
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "state, finished, failed",
+    [("downloading", False, False), ("finished", True, False), ("error", True, True)],
+)
+def test_get_source_download(client, state, finished, failed):
+    responses.add(responses.GET, f"{BASE}/source/download", json={**DOWNLOAD, "state": state})
+    download = client.get_source_download("so1")
+    assert download.state == state
+    assert (download.is_finished, download.is_failed) == (finished, failed)
+    assert responses.calls[0].request.params == {"source_id": "so1"}
+
+
+@responses.activate
+def test_get_source_download_not_found(client):
+    responses.add(
+        responses.GET, f"{BASE}/source/download", json={"error": "No full download."}, status=404
+    )
+    with pytest.raises(NotFoundError):
+        client.get_source_download("so1")
+
+
 @responses.activate
 def test_create_digest(client):
     responses.add(
@@ -408,7 +559,7 @@ def test_create_digest(client):
     )
     digest = client.create_digest(
         "https://youtu.be/x", lang="en", dir_id=5, detail="detailed",
-        question="Who is speaking?", answer_lang="ga",
+        question="Who is speaking?", answer_lang="xx",
     )
     assert (digest.id, digest.state) == ("me1", "pending")
     assert (digest.digest_id, digest.digest_state) == ("dg1", "pending")
@@ -426,7 +577,7 @@ def test_create_digest(client):
         "detail": "detailed",
         "question": "Who is speaking?",
         # Not in SUPPORTED_LANGUAGES; the server validates answer_lang.
-        "answer_lang": "ga",
+        "answer_lang": "xx",
     }
 
 

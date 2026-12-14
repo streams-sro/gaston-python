@@ -35,7 +35,8 @@ class GastonAPIError(GastonError):
 
 
 class AuthenticationError(GastonAPIError):
-    """Raised when the token is invalid or the user is disabled (HTTP 403)."""
+    """Raised when the token is invalid, the user is disabled or the plan does not
+    allow the request (HTTP 403)."""
 
 
 class NotFoundError(GastonAPIError):
@@ -43,7 +44,8 @@ class NotFoundError(GastonAPIError):
 
 
 class RateLimitError(GastonAPIError):
-    """Raised when the monthly file/API limit is exhausted (HTTP 429)."""
+    """Raised when the file/API limit or the monthly quota of full source downloads is
+    exhausted (HTTP 429)."""
 
 
 class BadRequestError(GastonAPIError):
@@ -52,4 +54,5 @@ class BadRequestError(GastonAPIError):
 
 class ConflictError(GastonAPIError):
     """Raised when the resource is in a state that forbids the request, e.g. deleting
-    media that is still being processed (HTTP 409)."""
+    media that is still being processed or adding a source you already have
+    (HTTP 409)."""

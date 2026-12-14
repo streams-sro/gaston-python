@@ -35,6 +35,9 @@ from .models import (
     MediaExport,
     MediaList,
     SearchResults,
+    SourceDownload,
+    SourceList,
+    SourceResult,
     TranscribeResult,
     TranslateResult,
     User,
@@ -238,6 +241,10 @@ class GastonClient:
     def get_media(self, media_id: str, lang: str | None = None) -> Media:
         """Fetch a single media item including its sentences.
 
+        On the free plan, only the first 30 minutes of the transcript are
+        returned for longer files added in the Gaston web app; check
+        :attr:`Media.truncated`. Files added through the API are not limited.
+
         Args:
             media_id: The public media id (``uid``).
             lang: Return sentences in this language (defaults to the original).
@@ -422,9 +429,10 @@ class GastonClient:
         Args:
             media_id: The public media id.
             format: One of :data:`EXPORT_FORMATS`: ``text``,
-                ``text_timestamps``, ``csv``, ``srt`` or ``audio``. Exporting
-                audio, or any media longer than 30 minutes, requires a paid
-                plan.
+                ``text_timestamps``, ``csv``, ``srt`` or ``audio``. For files
+                added in the Gaston web app, exporting audio, or any media
+                longer than 30 minutes, requires a paid plan. Files added
+                through the API do not have this limit.
             lang: Language of the transcript to export (defaults to the
                 original). For ``audio``, a finished dubbed track in this
                 language is returned if one exists.
@@ -539,6 +547,109 @@ class GastonClient:
                     status_code=resp.status_code,
                 )
         return resp
+
+    # -- sources ---------------------------------------------------------
+
+    def list_sources(self, page: int = 1) -> SourceList:
+        """List the sources of your library and the ones you monitor, paginated.
+
+        A source is a YouTube channel, a website or your own uploads.
+
+        Args:
+            page: 1-based page number.
+        """
+        return SourceList.from_dict(self._request("GET", "/source/list", params={"page": page}))
+
+    def add_source(
+        self,
+        url: str,
+        lang: str | None = None,
+        dir_id: int | None = None,
+    ) -> SourceResult:
+        """Add a new source by the URL of one of its videos or audio files.
+
+        The file itself is added to your library and transcribed, which costs
+        one file from your limit.
+
+        Args:
+            url: URL of any media item of the source. The URL of a channel
+                itself is rejected with a :class:`BadRequestError`.
+            lang: Source language hint (see :data:`SUPPORTED_LANGUAGES`).
+            dir_id: Directory to place the media into.
+
+        Raises:
+            ConflictError: If your library already has media of this source;
+                the existing source is in ``exc.payload["source"]``.
+        """
+        if lang is not None and lang not in SUPPORTED_LANGUAGES:
+            raise BadRequestError(
+                f"Language '{lang}' is not supported.", details=list(SUPPORTED_LANGUAGES)
+            )
+        data = self._request(
+            "POST", "/source", params={"url": url, "lang": lang, "dir_id": dir_id}
+        )
+        return SourceResult.from_dict(data)
+
+    def toggle_source_monitoring(self, source_id: str, enabled: bool | None = None) -> bool:
+        """Turn monitoring of a source on or off.
+
+        New media of a monitored source is added to your library automatically.
+
+        Args:
+            source_id: The source id (see :meth:`list_sources`).
+            enabled: The desired status. If omitted, the current one is flipped.
+
+        Returns:
+            Whether the source is monitored now (so ``False`` after turning
+            monitoring off).
+
+        Raises:
+            NotFoundError: If the source is not among your sources.
+            BadRequestError: If the source cannot be monitored (see
+                :attr:`Source.can_monitor`).
+            AuthenticationError: If you are on the free plan and already
+                monitor another source.
+        """
+        data = self._request(
+            "PATCH", "/source/monitoring", params={"source_id": source_id, "enabled": enabled}
+        )
+        return bool(data.get("monitoring"))
+
+    def start_source_download(self, source_id: str, dir_id: int | None = None) -> SourceDownload:
+        """Start downloading everything a source has ever published into your library.
+
+        Requires a paid PRO plan and a YouTube source. Runs in the background;
+        poll :meth:`get_source_download` for the progress. A source can be
+        downloaded only once: calling this again returns the existing download.
+
+        Args:
+            source_id: The source id (see :meth:`list_sources`).
+            dir_id: Directory to place the media into.
+
+        Raises:
+            AuthenticationError: If your plan does not include full downloads.
+            NotFoundError: If the source or the directory does not exist.
+            BadRequestError: If the source cannot be downloaded.
+            RateLimitError: If this month's quota of full downloads is used up.
+        """
+        return SourceDownload.from_dict(
+            self._request(
+                "POST", "/source/download", params={"source_id": source_id, "dir_id": dir_id}
+            )
+        )
+
+    def get_source_download(self, source_id: str) -> SourceDownload:
+        """Fetch the progress of a full source download.
+
+        Args:
+            source_id: The source id (not an id of the download).
+
+        Raises:
+            NotFoundError: If no full download of the source was started.
+        """
+        return SourceDownload.from_dict(
+            self._request("GET", "/source/download", params={"source_id": source_id})
+        )
 
     # -- digest ----------------------------------------------------------
 
