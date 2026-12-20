@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .client import GastonClient
 from .constants import (
+    ALERT_NOTIFICATIONS,
     DIGEST_DETAILS,
     EXPORT_FORMATS,
     SUPPORTED_LANGUAGES,
@@ -24,6 +25,9 @@ from .exceptions import (
     RateLimitError,
 )
 from .models import (
+    Alert,
+    AlertList,
+    AlertSource,
     AlignTranslationResult,
     Digest,
     DigestCitation,
@@ -44,7 +48,7 @@ from .models import (
     User,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "GastonClient",
@@ -68,6 +72,9 @@ __all__ = [
     "SourceList",
     "SourceResult",
     "SourceDownload",
+    "Alert",
+    "AlertList",
+    "AlertSource",
     "Digest",
     "DigestText",
     "DigestCitation",
@@ -76,6 +83,7 @@ __all__ = [
     "AlignTranslationResult",
     "SearchResults",
     # constants
+    "ALERT_NOTIFICATIONS",
     "DIGEST_DETAILS",
     "EXPORT_FORMATS",
     "SUPPORTED_LANGUAGES",

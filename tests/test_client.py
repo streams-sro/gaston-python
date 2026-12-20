@@ -778,6 +778,81 @@ def test_wait_for_digest_times_out(client):
     assert "generating" in str(exc.value)
 
 
+ALERT = {
+    "id": 7, "title": "Economy", "query": "econom*", "enabled": True, "all_sources": False,
+    "sources": [{"id": "so1", "title": "Bees"}], "notification": "daily", "email": None,
+    "created_at": "2026-12-20T10:00:00",
+}
+
+
+@responses.activate
+def test_list_and_get_alert(client):
+    responses.add(
+        responses.GET, f"{BASE}/alert/list", json={"alerts": [ALERT], "total": 51, "pages": 2}
+    )
+    responses.add(responses.GET, f"{BASE}/alert", json=ALERT)
+    page = client.list_alerts(page=2)
+    assert (len(page), page.total, page.pages) == (1, 51, 2)
+    assert responses.calls[0].request.params == {"page": "2"}
+    alert = client.get_alert(7)
+    assert list(page) == [alert]
+    assert (alert.id, alert.title, alert.query, alert.notification) == (7, "Economy", "econom*", "daily")
+    assert alert.enabled is True and alert.all_sources is False and alert.email is None
+    assert [(s.id, s.title) for s in alert.sources] == [("so1", "Bees")]
+    assert responses.calls[1].request.params == {"alert_id": "7"}
+
+
+@responses.activate
+def test_create_alert(client):
+    responses.add(responses.POST, f"{BASE}/alert", json=ALERT)
+    assert client.create_alert("econom*").id == 7
+    assert responses.calls[0].request.params == {"query": "econom*", "notification": "instant"}
+    client.create_alert("a", title="T", source_ids=["so1", "so2"], notification="daily", email="a@b.c")
+    assert responses.calls[1].request.params == {
+        "query": "a", "title": "T", "source_ids": ["so1", "so2"], "notification": "daily", "email": "a@b.c",
+    }
+    client.create_alert("a", source_ids="so1")
+    assert responses.calls[2].request.params["source_ids"] == "so1"
+    with pytest.raises(BadRequestError):
+        client.create_alert("a", notification="often")
+    assert len(responses.calls) == 3
+
+
+@responses.activate
+def test_update_alert(client):
+    responses.add(responses.PATCH, f"{BASE}/alert", json=ALERT)
+    assert client.update_alert(7, enabled=False).id == 7
+    assert responses.calls[0].request.params == {"alert_id": "7", "enabled": "False"}
+    # Empty strings clear a value, so they have to be sent
+    client.update_alert(7, title="", email="", all_sources=True)
+    assert responses.calls[1].request.url.endswith("?alert_id=7&title=&all_sources=True&email=")
+    for kwargs in ({"source_ids": []}, {"notification": "often"}):
+        with pytest.raises(BadRequestError):
+            client.update_alert(7, **kwargs)
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_delete_alert(client):
+    responses.add(responses.DELETE, f"{BASE}/alert", json={"result": True})
+    responses.add(responses.DELETE, f"{BASE}/alert", json={"error": "Not found."}, status=404)
+    assert client.delete_alert(7) is True
+    assert responses.calls[0].request.params == {"alert_id": "7"}
+    with pytest.raises(NotFoundError):
+        client.delete_alert(7)
+
+
+@responses.activate
+def test_get_alert_matches(client):
+    responses.add(
+        responses.GET, f"{BASE}/alert/matches",
+        json={"results": [{"_sentence": {"id": 1}, "_highlight": {}}], "total": {"value": 120}},
+    )
+    matches = client.get_alert_matches(7, from_=50, max_=10)
+    assert (len(matches), matches.total) == (1, 120)
+    assert responses.calls[0].request.params == {"alert_id": "7", "_from": "50", "_max": "10"}
+
+
 def test_requires_token(monkeypatch):
     monkeypatch.delenv("GASTON_API_TOKEN", raising=False)
     with pytest.raises(Exception):

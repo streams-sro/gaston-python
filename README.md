@@ -198,6 +198,47 @@ print(download.state, download.added_media, download.failed_urls)
   `finished` or `error`, with the properties `is_finished` (also true after a
   failure) and `is_failed`.
 
+## Alerts
+
+An alert is a saved query that emails you when new content in your library
+matches it.
+
+```python
+alert = client.create_alert(
+    'inflation AND (bank OR econom*)',
+    title="Economy",
+    source_ids=["so..."],          # YouTube channels only; omit to watch all sources
+    notification="daily",          # "instant" by default
+    email="team@example.com",      # your account's email by default
+)
+
+for item in client.list_alerts(page=1):
+    print(item.id, item.title, item.query, item.enabled)
+
+# Sentences matching the alert, in the same format as search results
+matches = client.get_alert_matches(alert.id, from_=0, max_=20)
+print("total matches:", matches.total)
+for hit in matches:
+    media = hit["_sentence"]["media"]
+    print(media["publishedAt"], media["source"]["title"], hit["_highlight"]["body"])
+
+client.update_alert(alert.id, query="inflation", all_sources=True)  # the rest stays as it is
+client.update_alert(alert.id, enabled=False)                       # pause the emails
+client.delete_alert(alert.id)                                      # returns True
+```
+
+- Queries support words, `"exact phrases"`, wildcards (`econom*`), `AND`, `OR`,
+  `NOT` and parentheses. An invalid query is rejected with `BadRequestError`.
+- Only YouTube channels (`source.can_monitor`) can be chosen as sources. Without
+  sources, the alert watches everything in your library.
+- **Emails are sent by default** (`instant`). `notification` is one of `disabled`,
+  `instant`, `hourly`, `daily` or `weekly`.
+- `get_alert_matches()` searches your whole library, including content added before the
+  alert was created, newest first. The free plan gets at most 100 matches per
+  request, and only the first 10000 can be listed.
+
+- In `update_alert()`, an empty `title` or `email` removes it.
+
 ## Digest
 
 A digest is an AI-generated summary of a recording, optionally with the answer

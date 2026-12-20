@@ -12,6 +12,7 @@ from urllib.parse import unquote
 import requests
 
 from .constants import (
+    ALERT_NOTIFICATIONS,
     DIGEST_DETAIL_BRIEF,
     DIGEST_DETAILS,
     EXPORT_FORMATS,
@@ -28,6 +29,8 @@ from .exceptions import (
     RateLimitError,
 )
 from .models import (
+    Alert,
+    AlertList,
     AlignTranslationResult,
     Digest,
     Directory,
@@ -651,6 +654,155 @@ class GastonClient:
             self._request("GET", "/source/download", params={"source_id": source_id})
         )
 
+    # -- alerts ----------------------------------------------------------
+
+    def list_alerts(self, page: int = 1) -> AlertList:
+        """List your alerts, newest first, paginated.
+
+        Args:
+            page: 1-based page number.
+        """
+        return AlertList.from_dict(self._request("GET", "/alert/list", params={"page": page}))
+
+    def get_alert(self, alert_id: int) -> Alert:
+        """Fetch a single alert.
+
+        Raises:
+            NotFoundError: If you have no such alert.
+        """
+        return Alert.from_dict(self._request("GET", "/alert", params={"alert_id": alert_id}))
+
+    def create_alert(
+        self,
+        query: str,
+        title: str | None = None,
+        source_ids: Iterable[str] | None = None,
+        notification: str = "instant",
+        email: str | None = None,
+    ) -> Alert:
+        """Create an alert, which emails you when new content in your library matches a query.
+
+        Args:
+            query: Words, ``"exact phrases"``, wildcards (``econom*``), ``AND``,
+                ``OR``, ``NOT`` and parentheses.
+            title: Name of the alert.
+            source_ids: Watch only these YouTube channels (see
+                :meth:`list_sources`). All sources if omitted or empty.
+            notification: How often emails are sent, one of
+                :data:`ALERT_NOTIFICATIONS`. Emails are sent as soon as there
+                is new content by default; use ``"disabled"`` for none.
+            email: Where emails are sent. The email of your account if omitted.
+
+        Raises:
+            BadRequestError: If the query, the email or ``notification`` is
+                invalid, or a source is not a YouTube channel.
+            NotFoundError: If a source is not among your sources.
+        """
+        self._check_notification(notification)
+        return Alert.from_dict(
+            self._request(
+                "POST",
+                "/alert",
+                params={
+                    "query": query,
+                    "title": title,
+                    "source_ids": _as_id_list(source_ids),
+                    "notification": notification,
+                    "email": email,
+                },
+            )
+        )
+
+    def update_alert(
+        self,
+        alert_id: int,
+        query: str | None = None,
+        title: str | None = None,
+        source_ids: Iterable[str] | None = None,
+        all_sources: bool | None = None,
+        notification: str | None = None,
+        email: str | None = None,
+        enabled: bool | None = None,
+    ) -> Alert:
+        """Change an alert. Arguments left out (``None``) stay as they are.
+
+        Args:
+            alert_id: The alert id.
+            query: The new query, see :meth:`create_alert`.
+            title: The new title; an empty string removes it.
+            source_ids: YouTube channels to watch instead of the current
+                sources. Must not be empty; use ``all_sources`` for all.
+            all_sources: ``True`` to watch all sources again.
+            notification: One of :data:`ALERT_NOTIFICATIONS`.
+            email: Where emails are sent; an empty string means the email of
+                your account.
+            enabled: ``False`` to pause the alert's emails, ``True`` to resume.
+
+        Raises:
+            NotFoundError: If you have no such alert or source.
+            BadRequestError: If an argument is invalid.
+        """
+        if notification is not None:
+            self._check_notification(notification)
+        ids = _as_id_list(source_ids)
+        if ids is not None and not ids:
+            raise BadRequestError("source_ids cannot be empty; use all_sources=True to watch all sources.")
+        return Alert.from_dict(
+            self._request(
+                "PATCH",
+                "/alert",
+                params={
+                    "alert_id": alert_id,
+                    "query": query,
+                    "title": title,
+                    "source_ids": ids,
+                    "all_sources": all_sources,
+                    "notification": notification,
+                    "email": email,
+                    "enabled": enabled,
+                },
+            )
+        )
+
+    def delete_alert(self, alert_id: int) -> bool:
+        """Delete an alert. The matched content stays in your library.
+
+        Returns ``True`` on success.
+
+        Raises:
+            NotFoundError: If you have no such alert.
+        """
+        data = self._request("DELETE", "/alert", params={"alert_id": alert_id})
+        return bool(data.get("result"))
+
+    def get_alert_matches(self, alert_id: int, from_: int = 0, max_: int = 50) -> SearchResults:
+        """List the sentences matching an alert, most recently published content first.
+
+        Includes content that was added before the alert was created.
+
+        Args:
+            alert_id: The alert id.
+            from_: Offset of the first result (for pagination). Only the first
+                10000 matches can be listed.
+            max_: Maximum number of results to return (at most 100 on the free
+                plan).
+
+        Raises:
+            NotFoundError: If you have no such alert.
+        """
+        return SearchResults.from_dict(
+            self._request(
+                "GET", "/alert/matches", params={"alert_id": alert_id, "_from": from_, "_max": max_}
+            )
+        )
+
+    @staticmethod
+    def _check_notification(notification: str) -> None:
+        if notification not in ALERT_NOTIFICATIONS:
+            raise BadRequestError(
+                f"Notification '{notification}' is not supported.", details=list(ALERT_NOTIFICATIONS)
+            )
+
     # -- digest ----------------------------------------------------------
 
     def create_digest(
@@ -837,6 +989,13 @@ class GastonClient:
         if dir_ids is not None:
             params["dir_ids"] = [str(d) for d in dir_ids]
         return SearchResults.from_dict(self._request("GET", "/sentence/search", params=params))
+
+
+def _as_id_list(ids: Iterable[str] | None) -> list[str] | None:
+    if ids is None:
+        return None
+    # A single id would otherwise be split into characters.
+    return [ids] if isinstance(ids, str) else [str(i) for i in ids]
 
 
 def _filename_from_disposition(header: str | None) -> str | None:

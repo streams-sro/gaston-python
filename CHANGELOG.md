@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- Alerts, which email you when new content in your library matches a query:
+  `list_alerts()`, `get_alert()`, `create_alert()`, `update_alert()` and
+  `delete_alert()`.
+- `get_alert_matches()` to list the sentences matching an alert, as
+  `SearchResults`.
+- `Alert`, `AlertList` and `AlertSource` models, the `ALERT_NOTIFICATIONS`
+  constant, plus `ALERT_NOTIFICATION_*` in `gaston.constants`.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

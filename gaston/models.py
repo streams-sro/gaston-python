@@ -366,6 +366,79 @@ class SourceDownload:
 
 
 @dataclass
+class AlertSource:
+    """A source watched by an :class:`Alert`."""
+
+    id: str
+    title: str | None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "AlertSource":
+        return cls(id=data.get("id"), title=data.get("title"), raw=data)
+
+
+@dataclass
+class Alert:
+    """A saved query that notifies you about new matching content (``GET /alert``)."""
+
+    id: int
+    title: str | None
+    query: str
+    #: ``False`` while the alert is paused and sends no emails.
+    enabled: bool
+    #: Whether all sources are watched; :attr:`sources` is empty then.
+    all_sources: bool
+    sources: list[AlertSource]
+    #: How often emails are sent, see :data:`ALERT_NOTIFICATIONS`.
+    notification: str | None
+    #: Where emails are sent; ``None`` means the email of your account.
+    email: str | None
+    created_at: Any | None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Alert":
+        return cls(
+            id=data.get("id"),
+            title=data.get("title"),
+            query=data.get("query"),
+            enabled=bool(data.get("enabled")),
+            all_sources=bool(data.get("all_sources")),
+            sources=[AlertSource.from_dict(s) for s in data.get("sources") or []],
+            notification=data.get("notification"),
+            email=data.get("email"),
+            created_at=data.get("created_at"),
+            raw=data,
+        )
+
+
+@dataclass
+class AlertList:
+    """A page of alerts (``GET /alert/list``)."""
+
+    alerts: list[Alert]
+    total: int
+    pages: int
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "AlertList":
+        return cls(
+            alerts=[Alert.from_dict(a) for a in data.get("alerts") or []],
+            total=data.get("total", 0),
+            pages=data.get("pages", 0),
+            raw=data,
+        )
+
+    def __iter__(self):
+        return iter(self.alerts)
+
+    def __len__(self) -> int:
+        return len(self.alerts)
+
+
+@dataclass
 class DigestCitation:
     """A citation inside a digest text, pointing at the transcript sentences
     that support a statement."""
@@ -496,7 +569,7 @@ class Directory:
 
 @dataclass
 class SearchResults:
-    """Results of a sentence search (``GET /sentence/search``).
+    """Results of a sentence search (``GET /sentence/search``, ``GET /alert/matches``).
 
     Each entry in :attr:`results` is a dict with two keys: ``_sentence`` (the
     matched sentence and its ``media`` metadata) and ``_highlight`` (the matched
